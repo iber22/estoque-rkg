@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RKG · Estoque</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- LOGIN -->
+  <section id="login" class="login">
+    <form id="form-login" class="login-card">
+      <img src="logo.png" alt="RKG Soluções em Tecnologia" class="login-logo">
+      <h1>Controle de estoque</h1>
+      <p class="muted">Acesso interno. Entre com seu e-mail e senha.</p>
+      <label>E-mail<input id="login-email" type="email" required autocomplete="username"></label>
+      <label>Senha<input id="login-senha" type="password" required autocomplete="current-password"></label>
+      <p id="login-erro" class="erro" role="alert"></p>
+      <button class="btn primary block" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- APP -->
+  <div id="app" hidden>
+    <header class="top">
+      <img src="logo.png" alt="RKG" class="top-logo">
+      <nav class="tabs" id="nav">
+        <button class="tab" data-view="baixa">Retirar produtos</button>
+        <button class="tab admin-only" data-view="produtos">Estoque</button>
+        <button class="tab admin-only" data-view="historico">Histórico</button>
+      </nav>
+      <div class="user">
+        <div><strong id="user-nome"></strong><span id="user-perfil" class="muted"></span></div>
+        <button class="btn ghost" id="btn-sair">Sair</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- RETIRADA (todos os funcionários) -->
+      <section id="view-baixa" class="view">
+        <div class="head">
+          <div><h2>Retirar produtos</h2><p class="muted">Escolha o item e informe a quantidade que está levando.</p></div>
+          <input id="busca-baixa" class="search" type="search" placeholder="Buscar produto...">
+        </div>
+        <div id="chips" class="chips"></div>
+        <div id="grid-baixa" class="grid"></div>
+      </section>
+
+      <!-- ESTOQUE (admin) -->
+      <section id="view-produtos" class="view admin-only" hidden>
+        <div class="head">
+          <div><h2>Estoque</h2><p class="muted">Cadastre produtos e lance as entradas.</p></div>
+          <div class="actions">
+            <button class="btn" id="btn-nova-cat">Nova categoria</button>
+            <button class="btn primary" id="btn-novo-prod">Novo produto</button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <input id="busca-admin" class="search" type="search" placeholder="Buscar produto...">
+          <select id="filtro-cat"></select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Produto</th><th>Categoria</th><th>Local</th><th class="num">Qtd.</th><th class="num">Mínimo</th><th></th></tr></thead>
+            <tbody id="tb-produtos"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- HISTÓRICO (admin) -->
+      <section id="view-historico" class="view admin-only" hidden>
+        <div class="head"><div><h2>Histórico</h2><p class="muted">Últimas 100 movimentações.</p></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Data</th><th>Tipo</th><th>Produto</th><th class="num">Qtd.</th><th>Funcionário</th><th>Observação</th></tr></thead>
+            <tbody id="tb-hist"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAIS -->
+  <dialog id="dlg-prod">
+    <form id="form-prod">
+      <h3 id="prod-titulo">Novo produto</h3>
+      <label>Nome<input id="p-nome" required placeholder="Ex.: Memória DDR4 8GB"></label>
+      <label>Categoria<select id="p-cat" required></select></label>
+      <div class="row">
+        <label id="p-qtd-wrap">Quantidade inicial<input id="p-qtd" type="number" min="0" value="0"></label>
+        <label>Estoque mínimo<input id="p-min" type="number" min="0" value="1"></label>
+      </div>
+      <label>Local (prateleira/caixa)<input id="p-local" placeholder="Ex.: Prateleira B2"></label>
+      <div class="dlg-actions">
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-mov">
+    <form id="form-mov">
+      <h3 id="mov-titulo"></h3>
+      <p id="mov-info" class="muted"></p>
+      <label>Quantidade<input id="m-qtd" type="number" min="1" step="1" required></label>
+      <label id="m-obs-label">Observação<input id="m-obs"></label>
+      <p id="mov-erro" class="erro" role="alert"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button class="btn primary" type="submit" id="mov-ok">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-cat">
+    <form id="form-cat">
+      <h3>Nova categoria</h3>
+      <label>Nome<input id="c-nome" required placeholder="Ex.: Monitores"></label>
+      <div class="dlg-actions">
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Criar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
