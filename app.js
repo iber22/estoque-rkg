@@ -14,6 +14,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 let usuario = null, produtos = [], categorias = [], movs = [], canal = null, timerRecarga = null;
 let filtroCat = '', editId = null, movAtual = null;
 const isAdmin = () => usuario && usuario.perfil === 'admin';
+const busca = (p, q) => (p.nome + ' ' + (p.codigo || '')).toLowerCase().includes(q);
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -94,12 +95,12 @@ $('#busca-baixa').addEventListener('input', renderBaixa);
 
 function renderBaixa() {
   const q = $('#busca-baixa').value.toLowerCase();
-  const lista = produtos.filter(p => (!filtroCat || p.categoria === filtroCat) && p.nome.toLowerCase().includes(q));
+  const lista = produtos.filter(p => (!filtroCat || p.categoria === filtroCat) && busca(p, q));
   $('#grid-baixa').innerHTML = lista.length ? lista.map(p => {
     const n = p.quantidade || 0;
     const cls = n === 0 ? 'zero' : n <= (p.minimo || 0) ? 'baixo' : '';
     return `<article class="card ${n === 0 ? 'vazio' : ''}">
-      <div><span class="cat">${esc(p.categoria)}</span><h4>${esc(p.nome)}</h4>${p.local ? `<span class="loc">${esc(p.local)}</span>` : ''}</div>
+      <div><span class="cat">${esc(p.categoria)}</span>${p.codigo ? `<span class="cod">${esc(p.codigo)}</span>` : ''}<h4>${esc(p.nome)}</h4>${p.local ? `<span class="loc">${esc(p.local)}</span>` : ''}</div>
       <div class="foot">
         <div class="qtd ${cls}">${n}<small>${n === 0 ? 'sem estoque' : 'em estoque'}</small></div>
         <button class="btn primary" data-saida="${p.id}" ${n === 0 ? 'disabled' : ''}>Retirar</button>
@@ -112,16 +113,16 @@ $('#grid-baixa').addEventListener('click', e => {
 
 function renderAdmin() {
   const q = $('#busca-admin').value.toLowerCase(), cat = $('#filtro-cat').value;
-  const lista = produtos.filter(p => (!cat || p.categoria === cat) && p.nome.toLowerCase().includes(q));
+  const lista = produtos.filter(p => (!cat || p.categoria === cat) && busca(p, q));
   $('#tb-produtos').innerHTML = lista.length ? lista.map(p => {
     const n = p.quantidade || 0;
     const tag = n === 0 ? '<span class="tag zero">Sem estoque</span>' : n <= (p.minimo || 0) ? '<span class="tag baixo">Baixo</span>' : '';
-    return `<tr><td><strong>${esc(p.nome)}</strong></td><td><span class="tag">${esc(p.categoria)}</span></td>
+    return `<tr><td class="cod">${esc(p.codigo || '—')}</td><td><strong>${esc(p.nome)}</strong></td><td><span class="tag">${esc(p.categoria)}</span></td>
       <td>${esc(p.local || '—')}</td><td class="num"><strong>${n}</strong>${tag}</td><td class="num">${p.minimo || 0}</td>
       <td class="acts"><button class="btn sm primary" data-entrada="${p.id}">Entrada</button>
       <button class="btn sm" data-edit="${p.id}">Editar</button>
       <button class="btn sm danger" data-del="${p.id}">Excluir</button></td></tr>`;
-  }).join('') : '<tr><td colspan="6" class="vazio-msg">Nenhum produto cadastrado.</td></tr>';
+  }).join('') : '<tr><td colspan="7" class="vazio-msg">Nenhum produto cadastrado.</td></tr>';
 }
 $('#busca-admin').addEventListener('input', renderAdmin);
 $('#filtro-cat').addEventListener('change', renderAdmin);
@@ -163,13 +164,13 @@ function abrirProduto(id) {
   editId = id; const p = produtos.find(x => x.id === id);
   $('#prod-titulo').textContent = p ? 'Editar produto' : 'Novo produto';
   $('#p-qtd-wrap').hidden = !!p;
-  $('#p-nome').value = p?.nome || ''; $('#p-cat').value = p?.categoria || categorias[0]?.nome || '';
+  $('#p-cod').value = p?.codigo || ''; $('#p-nome').value = p?.nome || ''; $('#p-cat').value = p?.categoria || categorias[0]?.nome || '';
   $('#p-qtd').value = 0; $('#p-min').value = p?.minimo ?? 1; $('#p-local').value = p?.local || '';
   $('#dlg-prod').showModal();
 }
 $('#form-prod').addEventListener('submit', async e => {
   e.preventDefault();
-  const dados = { nome: $('#p-nome').value.trim(), categoria: $('#p-cat').value, minimo: parseInt($('#p-min').value) || 0, local: $('#p-local').value.trim() };
+  const dados = { codigo: $('#p-cod').value.trim() || null, nome: $('#p-nome').value.trim(), categoria: $('#p-cat').value, minimo: parseInt($('#p-min').value) || 0, local: $('#p-local').value.trim() };
   try {
     if (editId) {
       const { error } = await sb.from('produtos').update(dados).eq('id', editId);
@@ -184,7 +185,7 @@ $('#form-prod').addEventListener('submit', async e => {
       }
     }
     $('#dlg-prod').close(); toast('Produto salvo.'); carregar();
-  } catch (err) { console.error(err); toast('Não foi possível salvar.'); }
+  } catch (err) { console.error(err); toast(err.code === '23505' ? 'Já existe um produto com esse código.' : 'Não foi possível salvar.'); }
 });
 
 /* Categoria */
@@ -218,4 +219,128 @@ $('#form-mov').addEventListener('submit', async e => {
   $('#mov-ok').disabled = false;
   if (error) { $('#mov-erro').textContent = error.message || 'Erro ao registrar.'; return; }
   $('#dlg-mov').close(); toast(tipo === 'saida' ? 'Retirada registrada.' : 'Entrada registrada.'); carregar();
+});
+
+/* ============ 8. IMPORTAÇÃO DE CSV ============ */
+let itensImp = [];
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const num = v => Math.max(0, Math.floor(parseFloat(String(v ?? '').replace(',', '.')) || 0));
+const COLS = {
+  codigo: ['codigo', 'cod', 'sku', 'referencia', 'ref'],
+  nome: ['nome', 'produto', 'descricao', 'item'],
+  categoria: ['categoria', 'grupo', 'tipo'],
+  quantidade: ['quantidade', 'qtd', 'qtde', 'estoque', 'saldo'],
+  minimo: ['minimo', 'estoqueminimo', 'min'],
+  local: ['local', 'localizacao', 'prateleira']
+};
+
+// lê CSV com separador ; ou , e aspas
+function parseCSV(texto) {
+  texto = texto.replace(/^\uFEFF/, '');
+  const primeira = texto.split(/\r?\n/)[0] || '';
+  const sep = primeira.split(';').length > primeira.split(',').length ? ';' : ',';
+  const rows = []; let row = [], cel = '', asp = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (asp) {
+      if (c === '"') { if (texto[i + 1] === '"') { cel += '"'; i++; } else asp = false; }
+      else cel += c;
+    } else if (c === '"') asp = true;
+    else if (c === sep) { row.push(cel); cel = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && texto[i + 1] === '\n') i++;
+      row.push(cel); cel = '';
+      if (row.some(x => x.trim() !== '')) rows.push(row);
+      row = [];
+    } else cel += c;
+  }
+  row.push(cel);
+  if (row.some(x => x.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+$('#btn-importar').addEventListener('click', () => {
+  itensImp = []; $('#form-imp').reset();
+  $('#i-prev').innerHTML = ''; $('#i-erro').textContent = ''; $('#i-ok').disabled = true;
+  $('#dlg-imp').showModal();
+});
+
+$('#btn-modelo').addEventListener('click', () => {
+  const csv = '\uFEFFcodigo;nome;categoria;quantidade;minimo;local\n' +
+    'MEM-001;Memória DDR4 8GB;Memórias;10;2;Prateleira B2\n' +
+    'TEC-001;Teclado ABNT2 USB;Teclados;5;1;Prateleira A1\n' +
+    'CAB-001;Cabo HDMI 2m;Cabos;20;5;Gaveta 3\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'modelo-produtos.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+$('#i-file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  itensImp = []; $('#i-ok').disabled = true; $('#i-erro').textContent = ''; $('#i-prev').innerHTML = '';
+  if (!f) return;
+
+  // tenta UTF-8; se falhar (Excel antigo), usa Windows-1252
+  const buf = await f.arrayBuffer(); let txt;
+  try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { txt = new TextDecoder('windows-1252').decode(buf); }
+
+  const rows = parseCSV(txt);
+  if (rows.length < 2) { $('#i-erro').textContent = 'O arquivo está vazio ou não tem linhas de produtos.'; return; }
+  const cab = rows[0].map(norm), idx = {};
+  for (const k in COLS) idx[k] = cab.findIndex(h => COLS[k].includes(h));
+  if (idx.nome < 0) { $('#i-erro').textContent = 'Não encontrei a coluna "nome" na primeira linha do arquivo.'; return; }
+
+  const get = (r, k) => idx[k] >= 0 ? (r[idx[k]] || '').trim() : '';
+  itensImp = rows.slice(1).map(r => ({
+    codigo: get(r, 'codigo'),
+    nome: get(r, 'nome'),
+    categoria: get(r, 'categoria') || 'Outros',
+    quantidade: num(get(r, 'quantidade')),
+    minimo: get(r, 'minimo') === '' ? 1 : num(get(r, 'minimo')),
+    local: get(r, 'local')
+  })).filter(i => i.nome);
+  if (!itensImp.length) { $('#i-erro').textContent = 'Nenhum produto com nome preenchido foi encontrado.'; return; }
+
+  // pré-visualização
+  const catsExistem = new Set(categorias.map(c => c.nome.toLowerCase()));
+  const codigos = new Set(produtos.filter(p => p.codigo).map(p => p.codigo.toLowerCase()));
+  const jaExistem = itensImp.filter(i => i.codigo && codigos.has(i.codigo.toLowerCase())).length;
+  const porCat = {};
+  itensImp.forEach(i => { porCat[i.categoria] = (porCat[i.categoria] || 0) + 1; });
+  const tags = Object.entries(porCat).map(([n, q]) =>
+    `<span class="tag ${catsExistem.has(n.toLowerCase()) ? '' : 'entrada'}">${esc(n)} · ${q}${catsExistem.has(n.toLowerCase()) ? '' : ' (nova)'}</span>`).join('');
+  const linhas = itensImp.slice(0, 8).map(i =>
+    `<tr><td class="cod">${esc(i.codigo || '—')}</td><td>${esc(i.nome)}</td><td>${esc(i.categoria)}</td><td class="num">${i.quantidade}</td></tr>`).join('');
+  $('#i-prev').innerHTML = `
+    <p class="imp-resumo"><strong>${itensImp.length}</strong> produtos lidos${jaExistem ? ` · <strong>${jaExistem}</strong> já existem pelo código` : ''}</p>
+    <div class="imp-cats">${tags}</div>
+    <div class="imp-tab"><table><thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th class="num">Qtd.</th></tr></thead><tbody>${linhas}</tbody></table>
+    ${itensImp.length > 8 ? `<p class="imp-mais">+ ${itensImp.length - 8} linhas</p>` : ''}</div>`;
+  $('#i-ok').disabled = false;
+});
+
+$('#form-imp').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!itensImp.length) return;
+  $('#i-ok').disabled = true; $('#i-ok').textContent = 'Importando...'; $('#i-erro').textContent = '';
+  const tot = { criados: 0, atualizados: 0, ignorados: 0 };
+  try {
+    for (let i = 0; i < itensImp.length; i += 500) {
+      const { data, error } = await sb.rpc('importar_produtos', {
+        p_itens: itensImp.slice(i, i + 500), p_somar: $('#i-dup').value === 'somar'
+      });
+      if (error) throw error;
+      for (const k in tot) tot[k] += data[k] || 0;
+    }
+    $('#dlg-imp').close();
+    toast(`Importação concluída: ${tot.criados} novos, ${tot.atualizados} atualizados, ${tot.ignorados} ignorados.`);
+    carregar();
+  } catch (err) {
+    console.error(err);
+    $('#i-erro').textContent = err.message || 'Erro ao importar.';
+    $('#i-ok').disabled = false;
+  }
+  $('#i-ok').textContent = 'Importar';
 });
