@@ -44,7 +44,7 @@
       <section id="view-baixa" class="view">
         <div class="head">
           <div><h2>Retirar produtos</h2><p class="muted">Escolha o item e informe a quantidade que está levando.</p></div>
-          <input id="busca-baixa" class="search" type="search" placeholder="Buscar produto...">
+          <input id="busca-baixa" class="search" type="search" placeholder="Buscar por nome ou código...">
         </div>
         <div id="chips" class="chips"></div>
         <div id="grid-baixa" class="grid"></div>
@@ -55,17 +55,18 @@
         <div class="head">
           <div><h2>Estoque</h2><p class="muted">Cadastre produtos e lance as entradas.</p></div>
           <div class="actions">
+            <button class="btn" id="btn-importar">Importar CSV</button>
             <button class="btn" id="btn-nova-cat">Nova categoria</button>
             <button class="btn primary" id="btn-novo-prod">Novo produto</button>
           </div>
         </div>
         <div class="toolbar">
-          <input id="busca-admin" class="search" type="search" placeholder="Buscar produto...">
+          <input id="busca-admin" class="search" type="search" placeholder="Buscar por nome ou código...">
           <select id="filtro-cat"></select>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Produto</th><th>Categoria</th><th>Local</th><th class="num">Qtd.</th><th class="num">Mínimo</th><th></th></tr></thead>
+            <thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Local</th><th class="num">Qtd.</th><th class="num">Mínimo</th><th></th></tr></thead>
             <tbody id="tb-produtos"></tbody>
           </table>
         </div>
@@ -88,6 +89,7 @@
   <dialog id="dlg-prod">
     <form id="form-prod">
       <h3 id="prod-titulo">Novo produto</h3>
+      <label>Código do produto<input id="p-cod" placeholder="Ex.: MEM-001"></label>
       <label>Nome<input id="p-nome" required placeholder="Ex.: Memória DDR4 8GB"></label>
       <label>Categoria<select id="p-cat" required></select></label>
       <div class="row">
@@ -112,6 +114,24 @@
       <div class="dlg-actions">
         <button type="button" class="btn" data-close>Cancelar</button>
         <button class="btn primary" type="submit" id="mov-ok">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-imp">
+    <form id="form-imp">
+      <h3>Importar produtos (CSV)</h3>
+      <p class="muted">Colunas: <strong>codigo; nome; categoria; quantidade; minimo; local</strong>. Só o <strong>nome</strong> é obrigatório. Categorias novas são criadas automaticamente.</p>
+      <button type="button" class="btn sm" id="btn-modelo">Baixar modelo de CSV</button>
+      <label>Arquivo CSV<input id="i-file" type="file" accept=".csv,text/csv"></label>
+      <label>Se o código já existir no estoque
+        <select id="i-dup"><option value="somar">Somar a quantidade ao estoque</option><option value="ignorar">Ignorar a linha</option></select>
+      </label>
+      <div id="i-prev"></div>
+      <p id="i-erro" class="erro" role="alert"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button class="btn primary" type="submit" id="i-ok" disabled>Importar</button>
       </div>
     </form>
   </dialog>
