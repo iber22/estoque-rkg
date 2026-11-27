@@ -29,7 +29,7 @@ $('#form-login').addEventListener('submit', async e => {
     $('#login-erro').textContent = /invalid login/i.test(error.message) ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar. Verifique a configuração do Supabase.';
   }
 });
-$('#btn-sair').addEventListener('click', () => sb.auth.signOut());
+$('#btn-sair').addEventListener('click', () => { fecharMenu(); sb.auth.signOut(); });
 
 // setTimeout evita travar o cliente do Supabase ao fazer consultas dentro deste callback
 sb.auth.onAuthStateChange((_evt, session) => setTimeout(() => entrar(session?.user), 0));
@@ -372,7 +372,6 @@ function pintarUsuario() {
   $('#user-perfil').textContent = isAdmin() ? 'Administrador' : 'Funcionário';
   const a = $('#user-avatar'); a.textContent = iniciais(usuario.nome); a.style.background = usuario.cor;
 }
-$('#user-avatar').addEventListener('click', () => mostrar('config'));
 
 function renderSwatches() {
   $('#swatches').innerHTML = CORES.map(c =>
@@ -413,4 +412,22 @@ $('#form-senha').addEventListener('submit', async e => {
     return;
   }
   $('#form-senha').reset(); toast('Senha atualizada.');
+});
+
+/* ============ 10. MENU DO USUÁRIO E LOGO ============ */
+const menuUser = $('#user-menu'), btnUser = $('#user-btn');
+function fecharMenu() { menuUser.hidden = true; btnUser.setAttribute('aria-expanded', 'false'); }
+btnUser.addEventListener('click', e => {
+  e.stopPropagation();
+  const abrir = menuUser.hidden;
+  menuUser.hidden = !abrir; btnUser.setAttribute('aria-expanded', String(abrir));
+});
+document.addEventListener('click', e => { if (!menuUser.contains(e.target)) fecharMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenu(); });
+$('#menu-config').addEventListener('click', () => { fecharMenu(); mostrar('config'); });
+
+// clicar na logo atualiza a página
+document.querySelectorAll('.top-logo, .login-logo').forEach(l => {
+  l.title = 'Atualizar página';
+  l.addEventListener('click', () => location.reload());
 });
