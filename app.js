@@ -2,8 +2,8 @@
    Supabase > Project Settings > API:
    - Project URL
    - anon public key (chave pública "anon" / "publishable") */
-const SUPABASE_URL = "COLE_AQUI_A_PROJECT_URL";
-const SUPABASE_KEY = "COLE_AQUI_A_ANON_KEY";
+const SUPABASE_URL = "https://dxswzwxwkqdkmhobvmmv.supabase.co";
+const SUPABASE_KEY = "sb_publishable_P41ewD5K1bgnOKTOdB-a8w__nlRz6wX";
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
