@@ -2,8 +2,8 @@
    Supabase > Project Settings > API:
    - Project URL
    - anon public key (chave pública "anon" / "publishable") */
-const SUPABASE_URL = "https://dxswzwxwkqdkmhobvmmv.supabase.co";
-const SUPABASE_KEY = "sb_publishable_P41ewD5K1bgnOKTOdB-a8w__nlRz6wX";
+const SUPABASE_URL = "COLE_AQUI_A_PROJECT_URL";
+const SUPABASE_KEY = "COLE_AQUI_A_ANON_KEY";
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -44,12 +44,12 @@ async function entrar(user) {
   }
   if (usuario && usuario.uid === user.id) return; // já carregado (ex.: troca de aba)
 
-  const { data } = await sb.from('perfis').select('nome,perfil').eq('id', user.id).maybeSingle();
-  usuario = { uid: user.id, nome: data?.nome || user.email, perfil: data?.perfil || 'funcionario' };
+  let { data, error } = await sb.from('perfis').select('nome,perfil,cor').eq('id', user.id).maybeSingle();
+  if (error) ({ data } = await sb.from('perfis').select('nome,perfil').eq('id', user.id).maybeSingle()); // banco ainda sem a coluna "cor"
+  usuario = { uid: user.id, email: user.email, nome: data?.nome || user.email, perfil: data?.perfil || 'funcionario', cor: data?.cor || '#0B7FC0' };
 
   document.body.classList.toggle('is-admin', isAdmin());
-  $('#user-nome').textContent = usuario.nome;
-  $('#user-perfil').textContent = isAdmin() ? 'Administrador' : 'Funcionário';
+  pintarUsuario();
   $('#login').hidden = true; $('#app').hidden = false;
   mostrar(isAdmin() ? 'produtos' : 'baixa');
 
@@ -76,6 +76,7 @@ async function carregar() {
 function mostrar(view) {
   document.querySelectorAll('.view').forEach(v => v.hidden = v.id !== 'view-' + view);
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.view === view));
+  if (view === 'config') prepararConfig();
 }
 $('#nav').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) mostrar(t.dataset.view); });
 
@@ -343,4 +344,73 @@ $('#form-imp').addEventListener('submit', async e => {
     $('#i-ok').disabled = false;
   }
   $('#i-ok').textContent = 'Importar';
+});
+
+/* ============ 9. CONFIGURAÇÕES (tema e perfil) ============ */
+const CORES = ['#0B7FC0', '#2EC4EE', '#02416A', '#12936F', '#7C5CFC', '#E8A317', '#D6455D', '#475569'];
+let corSel = CORES[0];
+const iniciais = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+
+// ---- tema (claro / escuro / automático), salvo neste navegador
+const mq = matchMedia('(prefers-color-scheme: dark)');
+const temaSalvo = () => { try { return localStorage.getItem('rkg-tema') || 'auto'; } catch { return 'auto'; } };
+function aplicarTema(t) {
+  document.documentElement.dataset.theme = t === 'auto' ? (mq.matches ? 'dark' : 'light') : t;
+  document.querySelectorAll('#seg-tema button').forEach(b => b.classList.toggle('on', b.dataset.tema === t));
+}
+mq.addEventListener('change', () => { if (temaSalvo() === 'auto') aplicarTema('auto'); });
+$('#seg-tema').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  try { localStorage.setItem('rkg-tema', b.dataset.tema); } catch {}
+  aplicarTema(b.dataset.tema);
+});
+aplicarTema(temaSalvo());
+
+// ---- perfil do usuário
+function pintarUsuario() {
+  $('#user-nome').textContent = usuario.nome;
+  $('#user-perfil').textContent = isAdmin() ? 'Administrador' : 'Funcionário';
+  const a = $('#user-avatar'); a.textContent = iniciais(usuario.nome); a.style.background = usuario.cor;
+}
+$('#user-avatar').addEventListener('click', () => mostrar('config'));
+
+function renderSwatches() {
+  $('#swatches').innerHTML = CORES.map(c =>
+    `<button type="button" class="sw ${c === corSel ? 'on' : ''}" style="background:${c}" data-cor="${c}" aria-label="Cor ${c}"></button>`).join('');
+}
+function prevPerfil() {
+  const n = $('#cfg-nome').value.trim() || usuario.nome;
+  $('#cfg-nome-prev').textContent = n;
+  const a = $('#cfg-avatar'); a.textContent = iniciais(n); a.style.background = corSel;
+}
+function prepararConfig() {
+  corSel = usuario.cor;
+  $('#cfg-nome').value = usuario.nome; $('#cfg-email').textContent = usuario.email;
+  $('#cfg-erro').textContent = ''; $('#senha-erro').textContent = ''; $('#form-senha').reset();
+  aplicarTema(temaSalvo()); renderSwatches(); prevPerfil();
+}
+$('#swatches').addEventListener('click', e => {
+  const b = e.target.closest('.sw'); if (!b) return;
+  corSel = b.dataset.cor; renderSwatches(); prevPerfil();
+});
+$('#cfg-nome').addEventListener('input', prevPerfil);
+
+$('#form-perfil').addEventListener('submit', async e => {
+  e.preventDefault(); $('#cfg-erro').textContent = '';
+  const nome = $('#cfg-nome').value.trim(); if (!nome) return;
+  const { error } = await sb.rpc('atualizar_meu_perfil', { p_nome: nome, p_cor: corSel });
+  if (error) { console.error(error); $('#cfg-erro').textContent = 'Não foi possível salvar. Rode o supabase.sql atualizado.'; return; }
+  usuario.nome = nome; usuario.cor = corSel; pintarUsuario(); toast('Perfil atualizado.');
+});
+
+$('#form-senha').addEventListener('submit', async e => {
+  e.preventDefault(); $('#senha-erro').textContent = '';
+  const nova = $('#s-nova').value;
+  if (nova !== $('#s-conf').value) { $('#senha-erro').textContent = 'As senhas não conferem.'; return; }
+  const { error } = await sb.auth.updateUser({ password: nova });
+  if (error) {
+    $('#senha-erro').textContent = /different from the old/i.test(error.message) ? 'A nova senha deve ser diferente da atual.' : 'Não foi possível alterar a senha.';
+    return;
+  }
+  $('#form-senha').reset(); toast('Senha atualizada.');
 });
