@@ -205,7 +205,8 @@ function abrirMov(id, tipo) {
   const p = produtos.find(x => x.id === id); movAtual = { id, tipo };
   $('#mov-titulo').textContent = tipo === 'saida' ? 'Retirar produto' : 'Lançar entrada';
   $('#mov-info').textContent = `${p.nome} · ${p.quantidade || 0} em estoque`;
-  $('#m-obs-label').firstChild.textContent = tipo === 'saida' ? 'Destino (cliente, OS ou setor)' : 'Observação (ex.: nota fiscal)';
+  $('#m-obs-label').firstChild.textContent = tipo === 'saida' ? 'Número da OS' : 'Observação (ex.: nota fiscal)';
+  $('#m-obs').placeholder = tipo === 'saida' ? 'Ex.: 1234' : 'Ex.: NF 5678';
   $('#m-qtd').value = 1; $('#m-qtd').max = tipo === 'saida' ? (p.quantidade || 1) : '';
   $('#m-obs').value = ''; $('#mov-erro').textContent = '';
   $('#mov-ok').textContent = tipo === 'saida' ? 'Confirmar retirada' : 'Confirmar entrada';
