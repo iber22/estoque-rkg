@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>try{var t=localStorage.getItem('rkg-tema')||'auto';document.documentElement.dataset.theme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t}catch(e){}</script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,9 +33,11 @@
         <button class="tab" data-view="baixa">Retirar produtos</button>
         <button class="tab admin-only" data-view="produtos">Estoque</button>
         <button class="tab admin-only" data-view="historico">Histórico</button>
+        <button class="tab" data-view="config">Configurações</button>
       </nav>
       <div class="user">
         <div><strong id="user-nome"></strong><span id="user-perfil" class="muted"></span></div>
+        <button class="avatar" id="user-avatar" title="Meu perfil" aria-label="Meu perfil"></button>
         <button class="btn ghost" id="btn-sair">Sair</button>
       </div>
     </header>
@@ -80,6 +83,42 @@
             <thead><tr><th>Data</th><th>Tipo</th><th>Produto</th><th class="num">Qtd.</th><th>Funcionário</th><th>Observação</th></tr></thead>
             <tbody id="tb-hist"></tbody>
           </table>
+        </div>
+      </section>
+      <!-- CONFIGURAÇÕES (todos) -->
+      <section id="view-config" class="view" hidden>
+        <div class="head"><div><h2>Configurações</h2><p class="muted">Personalize a aparência e o seu perfil.</p></div></div>
+        <div class="cfg">
+          <div class="panel">
+            <h3>Aparência</h3>
+            <p class="muted">Escolha o tema do sistema. A preferência fica salva neste computador.</p>
+            <div class="seg" id="seg-tema">
+              <button type="button" data-tema="light">Claro</button>
+              <button type="button" data-tema="dark">Escuro</button>
+              <button type="button" data-tema="auto">Automático</button>
+            </div>
+          </div>
+
+          <form class="panel" id="form-perfil">
+            <h3>Meu perfil</h3>
+            <div class="perfil-prev">
+              <span class="avatar big" id="cfg-avatar"></span>
+              <div><strong id="cfg-nome-prev"></strong><span class="muted" id="cfg-email"></span></div>
+            </div>
+            <label>Nome de exibição<input id="cfg-nome" required maxlength="40"></label>
+            <label>Cor do avatar</label>
+            <div class="swatches" id="swatches"></div>
+            <p id="cfg-erro" class="erro" role="alert"></p>
+            <button class="btn primary" type="submit">Salvar perfil</button>
+          </form>
+
+          <form class="panel" id="form-senha">
+            <h3>Alterar senha</h3>
+            <label>Nova senha<input id="s-nova" type="password" minlength="6" required autocomplete="new-password"></label>
+            <label>Confirmar nova senha<input id="s-conf" type="password" minlength="6" required autocomplete="new-password"></label>
+            <p id="senha-erro" class="erro" role="alert"></p>
+            <button class="btn primary" type="submit">Atualizar senha</button>
+          </form>
         </div>
       </section>
     </main>
