@@ -166,3 +166,7 @@ button.avatar:hover{transform:scale(1.07)}
 .menu button:hover{background:var(--sky)}
 .menu button+button{margin-top:2px}
 .menu button.sair:hover{background:var(--danger-bg);color:var(--danger)}
+
+/* foto de perfil */
+.avatar{background-size:cover;background-position:center}
+.foto-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
