@@ -44,9 +44,9 @@ async function entrar(user) {
   }
   if (usuario && usuario.uid === user.id) return; // já carregado (ex.: troca de aba)
 
-  let { data, error } = await sb.from('perfis').select('nome,perfil,cor').eq('id', user.id).maybeSingle();
+  let { data, error } = await sb.from('perfis').select('nome,perfil,cor,foto').eq('id', user.id).maybeSingle();
   if (error) ({ data } = await sb.from('perfis').select('nome,perfil').eq('id', user.id).maybeSingle()); // banco ainda sem a coluna "cor"
-  usuario = { uid: user.id, email: user.email, nome: data?.nome || user.email, perfil: data?.perfil || 'funcionario', cor: data?.cor || '#0B7FC0' };
+  usuario = { uid: user.id, email: user.email, nome: data?.nome || user.email, perfil: data?.perfil || 'funcionario', cor: data?.cor || '#0B7FC0', foto: data?.foto || null };
 
   document.body.classList.toggle('is-admin', isAdmin());
   pintarUsuario();
@@ -370,7 +370,7 @@ aplicarTema(temaSalvo());
 function pintarUsuario() {
   $('#user-nome').textContent = usuario.nome;
   $('#user-perfil').textContent = isAdmin() ? 'Administrador' : 'Funcionário';
-  const a = $('#user-avatar'); a.textContent = iniciais(usuario.nome); a.style.background = usuario.cor;
+  pintarAvatar($('#user-avatar'), usuario.nome, usuario.cor, usuario.foto);
 }
 
 function renderSwatches() {
@@ -380,7 +380,8 @@ function renderSwatches() {
 function prevPerfil() {
   const n = $('#cfg-nome').value.trim() || usuario.nome;
   $('#cfg-nome-prev').textContent = n;
-  const a = $('#cfg-avatar'); a.textContent = iniciais(n); a.style.background = corSel;
+  pintarAvatar($('#cfg-avatar'), n, corSel, usuario.foto);
+  $('#btn-foto-rm').hidden = !usuario.foto;
 }
 function prepararConfig() {
   corSel = usuario.cor;
@@ -430,4 +431,56 @@ $('#menu-config').addEventListener('click', () => { fecharMenu(); mostrar('confi
 document.querySelectorAll('.top-logo, .login-logo').forEach(l => {
   l.title = 'Atualizar página';
   l.addEventListener('click', () => location.reload());
+});
+
+/* ============ 11. FOTO DE PERFIL ============ */
+// mostra a foto; sem foto, mostra as iniciais sobre a cor escolhida
+function pintarAvatar(el, nome, cor, foto) {
+  el.style.backgroundColor = cor;
+  el.style.backgroundImage = foto ? `url("${foto}")` : 'none';
+  el.textContent = foto ? '' : iniciais(nome);
+}
+
+// recorta no centro (quadrado) e reduz para 320x320 JPEG, assim o arquivo fica leve
+async function prepararFoto(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch { throw new Error('LEITURA'); }
+  const lado = Math.min(bmp.width, bmp.height);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 320;
+  cv.getContext('2d').drawImage(bmp, (bmp.width - lado) / 2, (bmp.height - lado) / 2, lado, lado, 0, 0, 320, 320);
+  return new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+}
+
+$('#btn-foto').addEventListener('click', () => $('#cfg-foto').click());
+$('#cfg-foto').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  $('#cfg-erro').textContent = '';
+  if (f.size > 15 * 1024 * 1024) { $('#cfg-erro').textContent = 'Imagem muito grande (máximo 15 MB).'; return; }
+  const btn = $('#btn-foto'); btn.disabled = true; btn.textContent = 'Enviando...';
+  try {
+    const blob = await prepararFoto(f);
+    const caminho = `${usuario.uid}/avatar.jpg`;
+    let r = await sb.storage.from('avatars').upload(caminho, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+    if (r.error) throw r.error;
+    const url = sb.storage.from('avatars').getPublicUrl(caminho).data.publicUrl + '?v=' + Date.now();
+    r = await sb.rpc('atualizar_minha_foto', { p_foto: url });
+    if (r.error) throw r.error;
+    usuario.foto = url; pintarUsuario(); prevPerfil(); toast('Foto atualizada.');
+  } catch (err) {
+    console.error(err);
+    $('#cfg-erro').textContent = err.message === 'LEITURA'
+      ? 'Não consegui ler essa imagem. Use JPG, PNG ou WebP.'
+      : 'Não foi possível enviar a foto. Rode o supabase.sql atualizado.';
+  }
+  btn.disabled = false; btn.textContent = 'Alterar foto';
+});
+
+$('#btn-foto-rm').addEventListener('click', async () => {
+  if (!usuario.foto) return;
+  $('#cfg-erro').textContent = '';
+  const r = await sb.rpc('atualizar_minha_foto', { p_foto: null });
+  if (r.error) { $('#cfg-erro').textContent = 'Não foi possível remover a foto.'; return; }
+  await sb.storage.from('avatars').remove([`${usuario.uid}/avatar.jpg`]);
+  usuario.foto = null; pintarUsuario(); prevPerfil(); toast('Foto removida.');
 });
