@@ -118,8 +118,13 @@
               <span class="avatar big" id="cfg-avatar"></span>
               <div><strong id="cfg-nome-prev"></strong><span class="muted" id="cfg-email"></span></div>
             </div>
+            <div class="foto-acoes">
+              <button type="button" class="btn sm" id="btn-foto">Alterar foto</button>
+              <button type="button" class="btn sm ghost" id="btn-foto-rm" hidden>Remover foto</button>
+              <input type="file" id="cfg-foto" accept="image/jpeg,image/png,image/webp,image/*" hidden>
+            </div>
             <label>Nome de exibição<input id="cfg-nome" required maxlength="40"></label>
-            <label>Cor do avatar</label>
+            <label>Cor do avatar (usada quando não há foto)</label>
             <div class="swatches" id="swatches"></div>
             <p id="cfg-erro" class="erro" role="alert"></p>
             <button class="btn primary" type="submit">Salvar perfil</button>
